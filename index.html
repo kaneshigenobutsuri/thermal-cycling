@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>熱力学サイクル - 仕事と熱の視覚化</title>
+    <style>
+        :root {
+            --bg-color: #f8fafc;
+            --panel-bg: #ffffff;
+            --primary-color: #2563eb;
+            --accent-color: #ef4444;
+            --grid-color: #e2e8f0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        #container {
+            display: flex;
+            flex-direction: row;
+            flex: 1;
+            padding: 15px;
+            gap: 15px;
+            height: 100%;
+            box-sizing: border-box;
+        }
+
+        #left-area {
+            flex: 7;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            min-width: 0;
+        }
+
+        #right-area {
+            flex: 3;
+            display: flex;
+            flex-direction: column;
+            min-width: 320px;
+        }
+
+        @media (max-width: 900px) {
+            #container { flex-direction: column; overflow-y: auto; height: auto; }
+            #left-area { height: auto; }
+            #pv-area { height: 50vh !important; min-height: 400px; flex: none !important; }
+            #engine-area { height: 35vh !important; min-height: 250px; flex: none !important; }
+        }
+
+        #pv-area { flex: 7; display: flex; flex-direction: column; position: relative; min-height: 0; }
+        #engine-area { flex: 3; display: flex; flex-direction: column; min-height: 0; }
+
+        canvas {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            width: 100%;
+            flex: 1;
+            display: block;
+            touch-action: none;
+        }
+
+        #control-panel {
+            background: var(--panel-bg);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            overflow-y: auto;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .proc-sel {
+            width: 100%;
+            padding: 16px 12px;
+            border-radius: 10px;
+            border: 3px solid #cbd5e1;
+            font-size: 18px;
+            font-weight: bold;
+            color: #0f172a;
+            margin-bottom: 15px;
+            cursor: pointer;
+            background-color: #ffffff;
+            box-sizing: border-box;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            transition: all 0.2s ease;
+        }
+        .proc-sel:hover, .proc-sel:focus {
+            border-color: var(--primary-color);
+            background-color: #f8fafc;
+            outline: none;
+        }
+
+        #selectors-container {
+            flex: 1;
+            margin-bottom: 10px;
+        }
+
+        button { 
+            width: 100%;
+            padding: 14px;
+            margin-bottom: 8px;
+            border-radius: 10px;
+            font-size: 16px;
+            color: white; 
+            border: none; 
+            font-weight: bold; 
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        
+        .btn-start { background-color: var(--primary-color); }
+        .btn-reset { background-color: #64748b; }
+        .btn-toggle { background-color: #10b981; margin-bottom: 0; }
+
+        .legend-inline {
+            background: #f1f5f9;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 13px;
+        }
+        .legend-inline div { display: flex; align-items: center; gap: 8px; }
+        .box { width: 14px; height: 14px; border-radius: 2px; }
+        .box.green { background: rgba(34, 197, 94, 0.4); border: 1px solid rgb(34, 197, 94); }
+        .box.red { background: rgba(239, 68, 68, 0.4); border: 1px solid rgb(239, 68, 68); }
+
+        .efficiency-container {
+            background: #f1f5f9;
+            padding: 12px 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            border: 1px solid #e2e8f0;
+        }
+        .eff-title {
+            font-weight: bold;
+            font-size: 13px;
+            margin-bottom: 10px;
+            color: #1e293b;
+        }
+        .eff-math {
+            display: flex;
+            align-items: center;
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 18px;
+            gap: 4px;
+            color: #1e293b;
+            white-space: nowrap;
+        }
+        .eff-math sub {
+            font-size: 0.65em;
+            vertical-align: sub;
+        }
+        .fraction {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            vertical-align: middle;
+            margin: 0 4px;
+        }
+        .numerator {
+            border-bottom: 1px solid #1e293b;
+            padding: 0 4px 2px 4px;
+            font-style: italic;
+            line-height: 1.2;
+        }
+        .denominator {
+            padding: 2px 4px 0 4px;
+            font-style: italic;
+            line-height: 1.2;
+        }
+        .eff-result {
+            font-weight: bold;
+            font-style: normal;
+        }
+
+        #statusDisplay {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            font-family: Arial, monospace;
+            font-size: 0.9rem;
+            border-left: 4px solid var(--primary-color);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            pointer-events: none;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+<div id="container">
+    <div id="left-area">
+        <div id="pv-area">
+            <canvas id="pvCanvas"></canvas>
+            <div id="statusDisplay"></div>
+        </div>
+        <div id="engine-area">
+            <canvas id="engineCanvas"></canvas>
+        </div>
+    </div>
+
+    <div id="right-area">
+        <div id="control-panel">
+            <div class="legend-inline">
+                <div><div class="box green"></div>仕事をした (膨張)</div>
+                <div><div class="box red"></div>仕事をされた (圧縮)</div>
+            </div>
+
+            <div style="margin-bottom: 15px; padding: 12px; background: #f1f5f9; border-radius: 8px; border: 1px solid #e2e8f0;">
+                <label style="font-size: 13px; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
+                    <span>気体のモル数 n [mol]:</span>
+                    <input type="number" id="n-input" value="16" step="1" min="1" style="width: 80px; padding: 6px 8px; border-radius: 6px; border: 1px solid #cbd5e1; text-align: right; font-size: 14px;">
+                </label>
+            </div>
+
+            <div class="efficiency-container">
+                <div class="eff-title">【サイクル全体】熱効率</div>
+                <div class="eff-math" id="eff-math">
+                    <span>η = </span>
+                    <div class="fraction">
+                        <span class="numerator">W<sub>net</sub></span>
+                        <span class="denominator">Q<sub>in</sub></span>
+                    </div>
+                    <span> = </span>
+                    <div class="fraction">
+                        <span class="numerator" id="eff-w">0.0 kJ</span>
+                        <span class="denominator" id="eff-q">0.0 kJ</span>
+                    </div>
+                    <span> = <strong class="eff-result" id="eff-val">0.000</strong></span>
+                </div>
+                <div id="eff-error" style="display:none; color:#ef4444; font-size:13px; font-weight:bold;">正味の仕事なし (逆サイクル等)</div>
+            </div>
+
+            <div id="selectors-container"></div>
+            
+            <button id="startBtn" class="btn-start">スタート / ストップ (Space)</button>
+            <button id="resetBtn" class="btn-reset">リセット</button>
+            <button id="toggleDBtn" class="btn-toggle">状態Dを追加 (4状態にする)</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let n = 16;
+const R = 8.31, gamma = 1.67;
+const eCanvas = document.getElementById('engineCanvas'), pCanvas = document.getElementById('pvCanvas');
+const eCtx = eCanvas.getContext('2d'), pCtx = pCanvas.getContext('2d');
+
+let isRunning = false;
+let isDEnabled = false; 
+let state = { P: 20, V: 2, T: 0 };
+let progressIndex = 0;
+let fullPath = [];
+let hasCompletedCycle = false; 
+const stepsPerEdge = 100;
+let wheelIsExpanding = true;
+
+let particles = [];
+const baseParticleCount = 20;
+let lastStatusHtml = "";
+
+function updateParticles() {
+    const targetCount = Math.max(1, Math.floor((n / 16) * baseParticleCount));
+    if (particles.length < targetCount) {
+        for (let i = particles.length; i < targetCount; i++) {
+            particles.push({
+                x: Math.random(),
+                y: Math.random(),
+                vx: (Math.random() - 0.5) * 2,
+                vy: (Math.random() - 0.5) * 2
+            });
+        }
+    } else if (particles.length > targetCount) {
+        particles.splice(targetCount);
+    }
+}
+
+const initPoints3 = [
+    { label: 'A', V: 2, P: 20, proc: 'isochoric' }, 
+    { label: 'B', V: 2, P: 100, proc: 'isothermal' },
+    { label: 'C', V: 10, P: 20, proc: 'isobaric' }   
+];
+
+const initPoints4 = [
+    { label: 'A', V: 2, P: 20, proc: 'isochoric' },
+    { label: 'B', V: 2, P: 100, proc: 'isobaric' },
+    { label: 'C', V: 10, P: 100, proc: 'isochoric' },
+    { label: 'D', V: 10, P: 20, proc: 'isobaric' }
+];
+
+let points = [];
+
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+        e.preventDefault();
+        toggleSim();
+    }
+});
+
+function toggleSim() { isRunning = !isRunning; }
+
+function buildSelectors() {
+    const container = document.getElementById('selectors-container');
+    container.innerHTML = '';
+    points.forEach((pt, i) => {
+        const nextLabel = points[(i+1)%points.length].label;
+        const sel = document.createElement('select');
+        sel.className = 'proc-sel';
+        sel.id = `proc_${i}`;
+        sel.innerHTML = `
+            <option value="isochoric" ${pt.proc==='isochoric'?'selected':''}>${pt.label}→${nextLabel}: 定積過程</option>
+            <option value="isobaric" ${pt.proc==='isobaric'?'selected':''}>${pt.label}→${nextLabel}: 定圧過程</option>
+            <option value="isothermal" ${pt.proc==='isothermal'?'selected':''}>${pt.label}→${nextLabel}: 等温過程</option>
+            <option value="adiabatic" ${pt.proc==='adiabatic'?'selected':''}>${pt.label}→${nextLabel}: 断熱過程</option>
+            <option value="linear" ${pt.proc==='linear'?'selected':''}>${pt.label}→${nextLabel}: 直線変化</option>
+        `;
+        sel.addEventListener('change', (e) => {
+            points[i].proc = e.target.value;
+            recalculateCycle(1);
+            resetSimulation();
+        });
+        container.appendChild(sel);
+    });
+}
+
+function switchMode() {
+    isDEnabled = !isDEnabled;
+    points = isDEnabled ? JSON.parse(JSON.stringify(initPoints4)) : JSON.parse(JSON.stringify(initPoints3));
+    document.getElementById('toggleDBtn').innerText = isDEnabled ? "状態Dを削除 (3状態にする)" : "状態Dを追加 (4状態にする)";
+    document.getElementById('toggleDBtn').style.backgroundColor = isDEnabled ? "#eab308" : "#10b981";
+    buildSelectors();
+    resetSimulation();
+}
+
+function updateEfficiency() {
+    let totalW = 0;
+    let totalQin = 0;
+    for (let i = 0; i < points.length; i++) {
+        const en = calcProcessEnergy(i);
+        totalW += en.W;
+        if (en.Q > 0) totalQin += en.Q;
+    }
+    
+    const mathDiv = document.getElementById('eff-math');
+    const errDiv = document.getElementById('eff-error');
+    
+    if (totalW > 0.1 && totalQin > 0.1) {
+        mathDiv.style.display = 'flex';
+        errDiv.style.display = 'none';
+        document.getElementById('eff-w').innerText = totalW.toFixed(1) + " kJ";
+        document.getElementById('eff-q').innerText = totalQin.toFixed(1) + " kJ";
+        document.getElementById('eff-val').innerText = (totalW / totalQin).toFixed(3);
+    } else {
+        mathDiv.style.display = 'none';
+        errDiv.style.display = 'block';
+    }
+}
+
+function init() {
+    points = JSON.parse(JSON.stringify(initPoints3));
+    buildSelectors();
+    updateParticles();
+
+    document.getElementById('n-input').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val > 0) {
+            n = val;
+            updateParticles();
+            updateStateFromProgress();
+            updateEfficiency();
+        }
+    });
+
+    window.addEventListener('resize', resize);
+    setupDragEvents();
+    resize();
+    resetSimulation();
+    animate();
+}
+
+function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    
+    eCanvas.width = eCanvas.clientWidth * dpr;
+    eCanvas.height = eCanvas.clientHeight * dpr;
+    pCanvas.width = pCanvas.clientWidth * dpr;
+    pCanvas.height = pCanvas.clientHeight * dpr;
+    
+    eCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    calculateGhostPath();
+}
+
+function resetSimulation() {
+    progressIndex = 0;
+    isRunning = false;
+    hasCompletedCycle = false; 
+    wheelIsExpanding = true;
+    calculateGhostPath();
+    updateStateFromProgress();
+    updateEfficiency();
+}
+
+function recalculateCycle(startIndex = 0) {
+    for(let i = Math.max(1, startIndex); i < points.length; i++) {
+        const prev = points[i-1];
+        const curr = points[i];
+        if (prev.proc === 'isochoric') { curr.V = prev.V; } 
+        else if (prev.proc === 'isobaric') { curr.P = prev.P; } 
+        else if (prev.proc === 'isothermal') { curr.P = (prev.P * prev.V) / curr.V; } 
+        else if (prev.proc === 'adiabatic') { curr.P = prev.P * Math.pow(prev.V / curr.V, gamma); }
+    }
+    updateEfficiency();
+}
+
+function calculateGhostPath() {
+    fullPath = [];
+    for(let i=0; i<points.length; i++) {
+        const start = points[i];
+        const end = points[(i+1)%points.length];
+        const proc = start.proc;
+        
+        for(let j=0; j<=stepsPerEdge; j++) {
+            let t = j / stepsPerEdge;
+            let v = start.V + (end.V - start.V) * t;
+            let p;
+            
+            if (proc === 'isochoric') { v = start.V; p = start.P + (end.P - start.P) * t; } 
+            else if (proc === 'isobaric') { p = start.P + (end.P - start.P) * t; } 
+            else if (proc === 'isothermal') { p = (start.P * start.V) / v; } 
+            else if (proc === 'adiabatic') { p = start.P * Math.pow(start.V / v, gamma); } 
+            else { p = start.P + (end.P - start.P) * t; } 
+            
+            fullPath.push({V: v, P: p, edgeIndex: i});
+        }
+    }
+}
+
+let draggingIdx = -1;
+function setupDragEvents() {
+    const getPos = (e) => {
+        const rect = pCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+    };
+
+    const startDrag = (e) => {
+        const pos = getPos(e);
+        const m = 50, gW = pCanvas.clientWidth - m*2, gH = pCanvas.clientHeight - m*2;
+        for(let i=0; i<points.length; i++) {
+            const px = m + (points[i].V / 12) * gW;
+            const py = pCanvas.clientHeight - m - (points[i].P / 120) * gH;
+            if (Math.hypot(pos.x - px, pos.y - py) < 25) {
+                draggingIdx = i;
+                isRunning = false; progressIndex = 0;
+                e.preventDefault();
+                break;
+            }
+        }
+    };
+
+    const doDrag = (e) => {
+        if (draggingIdx === -1) return;
+        const pos = getPos(e);
+        const m = 50, gW = pCanvas.clientWidth - m*2, gH = pCanvas.clientHeight - m*2;
+        
+        let v = ((pos.x - m) / gW) * 12;
+        let p = ((pCanvas.clientHeight - m - pos.y) / gH) * 120;
+        v = Math.max(0.5, Math.min(12, v));
+        p = Math.max(0.5, Math.min(120, p));
+
+        if (draggingIdx === 0) {
+            points[0].V = v; points[0].P = p;
+            recalculateCycle(1);
+        } else {
+            const proc = points[draggingIdx-1].proc;
+            if (proc === 'isochoric') { points[draggingIdx].P = p; } 
+            else if (proc === 'isobaric') { points[draggingIdx].V = v; } 
+            else if (proc === 'linear') { points[draggingIdx].V = v; points[draggingIdx].P = p; }
+            else { points[draggingIdx].V = v; }
+            recalculateCycle(draggingIdx);
+        }
+        calculateGhostPath();
+        updateStateFromProgress();
+    };
+
+    const endDrag = () => { draggingIdx = -1; };
+
+    pCanvas.addEventListener('mousedown', startDrag);
+    pCanvas.addEventListener('mousemove', doDrag);
+    window.addEventListener('mouseup', endDrag);
+    pCanvas.addEventListener('touchstart', startDrag, {passive: false});
+    pCanvas.addEventListener('touchmove', doDrag, {passive: false});
+    window.addEventListener('touchend', endDrag);
+}
+
+function calcProcessEnergy(edgeIdx) {
+    const start = points[edgeIdx];
+    const end = points[(edgeIdx+1)%points.length];
+    const proc = start.proc;
+    
+    const dU = 1.5 * (end.P * end.V - start.P * start.V);
+    let W = 0;
+    
+    if (proc === 'isochoric') W = 0;
+    else if (proc === 'isobaric') W = start.P * (end.V - start.V);
+    else if (proc === 'isothermal') W = start.P * start.V * Math.log(end.V / start.V);
+    else if (proc === 'adiabatic') W = -dU;
+    else W = 0.5 * (start.P + end.P) * (end.V - start.V);
+
+    const Q = dU + W;
+    return { dU, W, Q, startLabel: start.label, endLabel: end.label };
+}
+
+function updateStateFromProgress() {
+    if(fullPath.length === 0) return;
+    const curr = fullPath[progressIndex];
+    state.V = curr.V;
+    state.P = curr.P;
+    state.T = (state.P * 1000 * state.V) / (n * R);
+    
+    const newHtml = `P: ${state.P.toFixed(1)} kPa<br>V: ${state.V.toFixed(2)} m³<br>T: ${state.T.toFixed(1)} K`;
+    if (newHtml !== lastStatusHtml) {
+        document.getElementById('statusDisplay').innerHTML = newHtml;
+        lastStatusHtml = newHtml;
+    }
+}
+
+function update() {
+    if (isRunning) {
+        progressIndex += 1;
+        if (progressIndex >= fullPath.length - 1) {
+            progressIndex = 0; 
+            hasCompletedCycle = true; 
+        }
+
+        if (fullPath.length > 0) {
+            let prevIdx = progressIndex > 0 ? progressIndex - 1 : fullPath.length - 1;
+            let dV = fullPath[progressIndex].V - fullPath[prevIdx].V;
+            if (dV > 0.0001) wheelIsExpanding = true;
+            else if (dV < -0.0001) wheelIsExpanding = false;
+        }
+
+        updateStateFromProgress();
+
+        const speedFactor = Math.sqrt(state.T) * 0.002; 
+        particles.forEach(p => {
+            p.x += p.vx * speedFactor;
+            p.y += p.vy * speedFactor;
+            if(p.x < 0) { p.x = 0; p.vx *= -1; }
+            if(p.x > 1) { p.x = 1; p.vx *= -1; }
+            if(p.y < 0) { p.y = 0; p.vy *= -1; }
+            if(p.y > 1) { p.y = 1; p.vy *= -1; }
+        });
+    }
+}
+
+function drawSubscriptText(ctx, base, sub, x, y, size, color = "#1e293b", isBold = true, bg = false) {
+    const fontStr = `${isBold ? 'bold italic' : 'italic'} ${size}px 'Times New Roman', serif`;
+    const subFontStr = `${isBold ? 'bold' : 'normal'} ${size * 0.75}px 'Times New Roman', serif`;
+    
+    ctx.font = fontStr;
+    const baseW = ctx.measureText(base).width;
+    ctx.font = subFontStr;
+    const subW = ctx.measureText(sub).width;
+    const totalW = baseW + subW;
+    const textHeight = size * 1.2;
+
+    if (bg) {
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.fillRect(Math.round(x - 4), Math.round(y - textHeight * 0.6), Math.round(totalW + 8), Math.round(textHeight));
+        ctx.restore();
+    }
+
+    ctx.fillStyle = color;
+    ctx.font = fontStr;
+    ctx.fillText(base, Math.round(x), Math.round(y));
+    ctx.font = subFontStr;
+    ctx.fillText(sub, Math.round(x + baseW), Math.round(y + size * 0.25));
+    return totalW;
+}
+
+function drawArrow(ctx, x1, y1, x2, y2, color, textBase, textSub, isTextAtEnd = false, scale = 1.0) {
+    const headlen = 10 * scale; 
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(1, Math.round(3 * scale));
+    ctx.beginPath(); ctx.moveTo(Math.round(x1), Math.round(y1)); ctx.lineTo(Math.round(x2), Math.round(y2)); ctx.stroke();
+    
+    ctx.beginPath();
+    ctx.moveTo(Math.round(x2), Math.round(y2));
+    ctx.lineTo(Math.round(x2 - headlen * Math.cos(angle - Math.PI/6)), Math.round(y2 - headlen * Math.sin(angle - Math.PI/6)));
+    ctx.lineTo(Math.round(x2 - headlen * Math.cos(angle + Math.PI/6)), Math.round(y2 - headlen * Math.sin(angle + Math.PI/6)));
+    ctx.fill();
+    
+    const offset = 18 * scale;
+    const tx = isTextAtEnd ? x2 + offset * Math.cos(angle) : x1 - offset * Math.cos(angle);
+    const ty = isTextAtEnd ? y2 + offset * Math.sin(angle) : y1 - offset * Math.sin(angle);
+    
+    const fontSize = 20 * scale;
+    ctx.font = `bold italic ${fontSize}px 'Times New Roman', serif`;
+    const baseW = ctx.measureText(textBase).width;
+    ctx.font = `bold ${fontSize * 0.75}px 'Times New Roman', serif`;
+    const subW = ctx.measureText(textSub).width;
+    const tw = baseW + subW;
+
+    ctx.textAlign = "left"; 
+    ctx.textBaseline = "middle";
+    drawSubscriptText(ctx, textBase, textSub, tx - tw/2, ty, fontSize, color, true, true);
+}
+
+function drawAxisArrow(ctx, x1, y1, x2, y2) {
+    const headlen = 12;
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.beginPath();
+    ctx.moveTo(Math.round(x1), Math.round(y1));
+    ctx.lineTo(Math.round(x2), Math.round(y2));
+    ctx.lineTo(Math.round(x2 - headlen * Math.cos(angle - Math.PI / 6)), Math.round(y2 - headlen * Math.sin(angle - Math.PI / 6)));
+    ctx.moveTo(Math.round(x2), Math.round(y2));
+    ctx.lineTo(Math.round(x2 - headlen * Math.cos(angle + Math.PI / 6)), Math.round(y2 - headlen * Math.sin(angle + Math.PI / 6)));
+    ctx.stroke();
+}
+
+function drawPVHeatVector(edgeIdx, toX, toY, pW, pH) {
+    if (edgeIdx === undefined || points[edgeIdx].proc === 'adiabatic') return;
+    const data = calcProcessEnergy(edgeIdx);
+    
+    if (Math.abs(data.Q) > 0.1) {
+        let edgePoints = fullPath.filter(p => p.edgeIndex === edgeIdx);
+        if (edgePoints.length === 0) return;
+        
+        let midIndex = Math.floor(edgePoints.length / 2);
+        let midPt = edgePoints[midIndex];
+        let midX = toX(midPt.V);
+        let midY = toY(midPt.P);
+        
+        let idx1 = Math.max(0, midIndex - 5);
+        let idx2 = Math.min(edgePoints.length - 1, midIndex + 5);
+        let pt1 = edgePoints[idx1];
+        let pt2 = edgePoints[idx2];
+        
+        let dx = toX(pt2.V) - toX(pt1.V);
+        let dy = toY(pt2.P) - toY(pt1.P);
+        let len = Math.hypot(dx, dy) || 1;
+        
+        let nx = dy / len;
+        let ny = -dx / len;
+        
+        let offset = 28; 
+        const gap = 4;
+
+        const m = 50, padding = 15;
+        const minX = m + padding, maxX = pW - m - padding;
+        const minY = m + padding, maxY = pH - m - padding;
+
+        let targetX = midX + nx * offset;
+        let targetY = midY + ny * offset;
+
+        targetX = Math.max(minX, Math.min(maxX, targetX));
+        targetY = Math.max(minY, Math.min(maxY, targetY));
+
+        if (data.Q > 0) {
+            drawArrow(pCtx, targetX, targetY, midX + nx * gap, midY + ny * gap, "#ef4444", "Q", "in", false, 0.85);
+        } else {
+            drawArrow(pCtx, midX + nx * gap, midY + ny * gap, targetX, targetY, "#3b82f6", "Q", "out", true, 0.85);
+        }
+    }
+}
+
+function draw() {
+    const pW = pCanvas.clientWidth;
+    const pH = pCanvas.clientHeight;
+    const eW = eCanvas.clientWidth;
+    const eH = eCanvas.clientHeight;
+
+    pCtx.clearRect(-10, -10, pW + 20, pH + 20);
+    eCtx.clearRect(-10, -10, eW + 20, eH + 20);
+
+    // 修正: グラフのX, Y座標の変換に小数を許容し、微小な角度計算の暴れ(チカチカ点滅)を解消
+    const m = 50, gW = pW - m * 2, gH = pH - m * 2;
+    const toX = v => m + (v / 12) * gW;
+    const toY = p => pH - m - (p / 120) * gH;
+
+    // Grid
+    pCtx.strokeStyle = '#e2e8f0'; pCtx.lineWidth = 1;
+    pCtx.fillStyle = '#64748b'; pCtx.font = '12px Arial';
+    for(let i=0; i<=12; i++) {
+        pCtx.beginPath(); pCtx.moveTo(Math.round(toX(i)), m); pCtx.lineTo(Math.round(toX(i)), Math.round(pH-m)); pCtx.stroke();
+        pCtx.beginPath(); pCtx.moveTo(m, Math.round(toY(i*10))); pCtx.lineTo(Math.round(pW-m), Math.round(toY(i*10))); pCtx.stroke();
+        if (i % 2 === 0) {
+            pCtx.textAlign = 'center'; pCtx.textBaseline = 'top';
+            pCtx.fillText(i, Math.round(toX(i)), Math.round(pH - m + 5));
+            pCtx.textAlign = 'right'; pCtx.textBaseline = 'middle';
+            if (i > 0) pCtx.fillText(i*10, m - 5, Math.round(toY(i*10))); 
+        }
+    }
+    
+    pCtx.textAlign = 'right'; pCtx.textBaseline = 'top';
+    pCtx.fillText("0", m - 5, Math.round(pH - m + 5));
+
+    // 軸矢印
+    pCtx.strokeStyle = '#1e293b'; pCtx.lineWidth = 2;
+    drawAxisArrow(pCtx, m, pH - m, m, m - 20); 
+    drawAxisArrow(pCtx, m, pH - m, pW - m + 20, pH - m);
+
+    // 軸のラベル
+    pCtx.fillStyle = "#1e293b"; pCtx.font = "bold 18px Arial";
+    pCtx.textAlign = "center"; pCtx.textBaseline = "bottom";
+    pCtx.fillText("P [kPa]", m, m - 25);
+    pCtx.textAlign = "right"; pCtx.textBaseline = "bottom";
+    pCtx.fillText("V [m³]", Math.round(pW - m + 25), Math.round(pH - m - 10));
+
+    // Area (仕事の面積)
+    const ptsPerEdge = stepsPerEdge + 1;
+    const maxFillIdx = hasCompletedCycle ? fullPath.length - 1 : progressIndex;
+    
+    for (let edgeIdx = 0; edgeIdx < points.length; edgeIdx++) {
+        const startI = edgeIdx * ptsPerEdge;
+        let endI = startI + stepsPerEdge; 
+        
+        if (startI > maxFillIdx) break; 
+        if (endI > maxFillIdx) endI = maxFillIdx; 
+
+        const pStart = fullPath[startI];
+        const pEnd = fullPath[endI];
+        const dV = pEnd.V - pStart.V;
+
+        if (Math.abs(dV) > 0.001) {
+            pCtx.fillStyle = dV > 0 ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)';
+            pCtx.beginPath();
+            pCtx.moveTo(toX(pStart.V), toY(0));
+            for (let i = startI; i <= endI; i++) {
+                pCtx.lineTo(toX(fullPath[i].V), toY(fullPath[i].P));
+            }
+            pCtx.lineTo(toX(pEnd.V), toY(0));
+            pCtx.closePath(); 
+            pCtx.fill();
+        }
+    }
+
+    // Ghost line
+    pCtx.strokeStyle = 'rgba(30, 41, 59, 0.1)'; pCtx.lineWidth = 2;
+    pCtx.beginPath();
+    fullPath.forEach((p, i) => i === 0 ? pCtx.moveTo(toX(p.V), toY(p.P)) : pCtx.lineTo(toX(p.V), toY(p.P)));
+    pCtx.stroke();
+
+    // Actual line
+    if (isRunning || progressIndex > 0 || hasCompletedCycle) {
+        pCtx.strokeStyle = "#1e293b"; pCtx.lineWidth = 4;
+        pCtx.beginPath();
+        const maxLineIdx = hasCompletedCycle ? fullPath.length - 1 : progressIndex;
+        for(let i=0; i<=maxLineIdx; i++) {
+            i === 0 ? pCtx.moveTo(toX(fullPath[i].V), toY(fullPath[i].P)) : pCtx.lineTo(toX(fullPath[i].V), toY(fullPath[i].P));
+        }
+        pCtx.stroke();
+        
+        if (isRunning && progressIndex > 0) {
+            const currentPos = fullPath[progressIndex];
+            const prevPos = fullPath[progressIndex - 1];
+            const angle = Math.atan2(toY(currentPos.P) - toY(prevPos.P), toX(currentPos.V) - toX(prevPos.V));
+            pCtx.fillStyle = "#1e293b";
+            pCtx.beginPath(); pCtx.save();
+            pCtx.translate(toX(currentPos.V), toY(currentPos.P));
+            pCtx.rotate(angle);
+            pCtx.moveTo(0, 0); pCtx.lineTo(-14, -7); pCtx.lineTo(-14, 7); pCtx.closePath();
+            pCtx.fill(); pCtx.restore();
+        }
+    }
+
+    // Vectors
+    if (fullPath.length > 0) {
+        const currentEdge = fullPath[progressIndex].edgeIndex;
+        const limit = hasCompletedCycle ? points.length : (currentEdge + 1);
+        for (let i = 0; i < limit; i++) {
+            drawPVHeatVector(i, toX, toY, pW, pH);
+        }
+    }
+
+    // Points
+    pCtx.font = "bold 24px Arial";
+    points.forEach((pt, i) => {
+        pCtx.fillStyle = (i === draggingIdx) ? "#ef4444" : "#1e293b";
+        pCtx.textAlign = "left"; pCtx.textBaseline = "bottom";
+        pCtx.fillText(pt.label, toX(pt.V) + 12, toY(pt.P) - 12);
+        pCtx.beginPath(); pCtx.arc(toX(pt.V), toY(pt.P), 8, 0, Math.PI*2); pCtx.fill();
+    });
+
+    // --- Engine Area (右側パネル) の描画 ---
+    const cx = Math.round(eW / 2 + 50);
+    const cy = Math.round(eH / 2);
+    const vW = Math.round(Math.max(15, state.V * 18));
+
+    const currentEdgeIdx = fullPath[progressIndex].edgeIndex;
+    const energy = calcProcessEnergy(currentEdgeIdx);
+    const lx = 20, ly = Math.round(cy - 45); 
+    
+    eCtx.fillStyle = "#1e293b"; 
+    eCtx.textAlign = "left";
+    
+    eCtx.font = "bold 20px 'Times New Roman', serif";
+    eCtx.fillText(`過程: ${energy.startLabel} → ${energy.endLabel}`, lx, ly);
+    
+    eCtx.font = "italic 22px 'Times New Roman', serif";
+    eCtx.fillText(`ΔU = 1.5 nR ΔT = ${energy.dU.toFixed(1)} kJ`, lx, ly + 35);
+    eCtx.fillText(`W = ∫ P dV = ${energy.W.toFixed(1)} kJ`, lx, ly + 70);
+    
+    eCtx.font = "bold italic 22px 'Times New Roman', serif";
+    eCtx.fillStyle = energy.Q > 0 ? "#ef4444" : "#3b82f6";
+    eCtx.fillText(`Q = ΔU + W = ${energy.Q.toFixed(1)} kJ`, lx, ly + 105);
+
+    // 熱源
+    eCtx.fillStyle = "rgba(239, 68, 68, 0.15)"; eCtx.fillRect(cx - 100, cy + 65, 250, 40);
+    eCtx.fillStyle = "#ef4444"; eCtx.font = "bold 16px Arial"; eCtx.textAlign = "right";
+    eCtx.fillText("高温熱源", cx + 110, cy + 90);
+
+    eCtx.fillStyle = "rgba(59, 130, 246, 0.15)"; eCtx.fillRect(cx - 100, cy - 105, 250, 40);
+    eCtx.fillStyle = "#3b82f6"; eCtx.font = "bold 16px Arial"; eCtx.textAlign = "right";
+    eCtx.fillText("低温熱源", cx + 110, cy - 80);
+
+    // シリンダー内の粒子と背景
+    eCtx.save();
+    eCtx.beginPath(); eCtx.rect(cx - 100, cy - 45, vW, 90); eCtx.clip();
+    
+    const tempColor = Math.round(Math.max(0, Math.min(255, state.T * 3)));
+    
+    eCtx.fillStyle = `rgb(${tempColor}, 100, ${255 - tempColor})`;
+    particles.forEach(p => {
+        eCtx.beginPath();
+        eCtx.arc(Math.round(cx - 100 + p.x * vW), Math.round(cy - 45 + p.y * 90), 3, 0, Math.PI*2);
+        eCtx.fill();
+    });
+    eCtx.restore();
+
+    eCtx.fillStyle = `rgba(${tempColor}, 100, 220, 0.1)`;
+    eCtx.fillRect(cx - 100, cy - 45, vW, 90);
+    eCtx.strokeStyle = "#334155"; eCtx.lineWidth = 3; eCtx.strokeRect(cx - 100, cy - 45, 250, 90);
+    eCtx.fillStyle = "#64748b"; eCtx.fillRect(cx - 100 + vW, cy - 55, 15, 110); 
+
+    // --- 車輪とコンロッド機構 ---
+    let vMin = Infinity, vMax = -Infinity;
+    if (fullPath.length > 0) {
+        fullPath.forEach(pt => {
+            if (pt.V < vMin) vMin = pt.V;
+            if (pt.V > vMax) vMax = pt.V;
+        });
+    } else {
+        vMin = 2; vMax = 10;
+    }
+    
+    const pxMin = cx - 100 + Math.max(15, vMin * 18) + 15;
+    const pxMax = cx - 100 + Math.max(15, vMax * 18) + 15;
+    
+    let R_wheel = Math.round((pxMax - pxMin) / 2);
+    if (R_wheel < 5) R_wheel = 25; 
+    
+    const cylinderRight = cx - 100 + 250;
+    const minL_rod = cylinderRight + 30 - pxMax + 2 * R_wheel;
+    const L_rod = Math.round(Math.max(80, R_wheel * 2.5, minL_rod)); 
+    
+    const wx = Math.round(pxMax + L_rod - R_wheel);
+    const wy = cy;
+    
+    const px = Math.round(cx - 100 + vW + 15);
+    const py = cy;
+    
+    const d_rod = px - wx;
+    let cosT = (d_rod * d_rod + R_wheel * R_wheel - L_rod * L_rod) / (2 * R_wheel * d_rod);
+    cosT = Math.max(-1, Math.min(1, cosT));
+    let sinT = Math.sqrt(1 - cosT * cosT);
+    
+    if (wheelIsExpanding) { sinT = -sinT; }
+    
+    const pinX = Math.round(wx + R_wheel * cosT);
+    const pinY = Math.round(wy + R_wheel * sinT);
+    const theta = Math.atan2(sinT, cosT);
+
+    // 車輪本体(外側のリム)
+    eCtx.strokeStyle = "#334155";
+    eCtx.lineWidth = 6;
+    eCtx.beginPath();
+    eCtx.arc(wx, wy, R_wheel, 0, Math.PI*2);
+    eCtx.stroke();
+    
+    // 車輪本体(内側のリム)
+    eCtx.lineWidth = 2;
+    eCtx.beginPath();
+    eCtx.arc(wx, wy, Math.max(1, R_wheel - 5), 0, Math.PI*2);
+    eCtx.stroke();
+
+    // スポーク描画 (8本)
+    eCtx.lineWidth = 4;
+    eCtx.beginPath();
+    for(let i=0; i<8; i++) {
+        let angle = theta + (Math.PI / 4) * i;
+        eCtx.moveTo(wx, wy);
+        eCtx.lineTo(Math.round(wx + (R_wheel - 5) * Math.cos(angle)), Math.round(wy + (R_wheel - 5) * Math.sin(angle)));
+    }
+    eCtx.stroke();
+
+    // 中心のハブ
+    eCtx.fillStyle = "#cbd5e1";
+    eCtx.beginPath();
+    eCtx.arc(wx, wy, 12, 0, Math.PI*2);
+    eCtx.fill();
+    eCtx.strokeStyle = "#334155";
+    eCtx.lineWidth = 2;
+    eCtx.stroke();
+
+    // コンロッド描画
+    eCtx.strokeStyle = "#94a3b8";
+    eCtx.lineWidth = 6;
+    eCtx.beginPath();
+    eCtx.moveTo(px, py);
+    eCtx.lineTo(pinX, pinY);
+    eCtx.stroke();
+    
+    // ピストン側ピン
+    eCtx.fillStyle = "#475569";
+    eCtx.beginPath();
+    eCtx.arc(px, py, 4, 0, Math.PI*2);
+    eCtx.fill();
+
+    // 車輪中心軸
+    eCtx.fillStyle = "#1e293b";
+    eCtx.beginPath();
+    eCtx.arc(wx, wy, 6, 0, Math.PI*2);
+    eCtx.fill();
+    
+    // 車輪側ピン
+    eCtx.fillStyle = "#ef4444";
+    eCtx.beginPath();
+    eCtx.arc(pinX, pinY, 5, 0, Math.PI*2);
+    eCtx.fill();
+    eCtx.strokeStyle = "#7f1d1d";
+    eCtx.lineWidth = 1;
+    eCtx.stroke();
+
+    // Engine Q arrows
+    if (isRunning || progressIndex > 0) {
+        if (Math.abs(energy.Q) > 0.1 && points[currentEdgeIdx].proc !== 'adiabatic') {
+            const midX = Math.round(cx - 100 + vW / 2);
+            if (energy.Q > 0) {
+                drawArrow(eCtx, midX, cy + 65, midX, cy + 25, "#ef4444", "Q", "in", false, 1.1);
+            } else {
+                drawArrow(eCtx, midX, cy - 25, midX, cy - 65, "#3b82f6", "Q", "out", true, 1.1);
+            }
+        }
+    }
+}
+
+function animate() { update(); draw(); requestAnimationFrame(animate); }
+
+document.getElementById('startBtn').addEventListener('click', toggleSim);
+document.getElementById('resetBtn').addEventListener('click', resetSimulation);
+document.getElementById('toggleDBtn').addEventListener('click', switchMode);
+
+init();
+</script>
+</body>
+</html>
